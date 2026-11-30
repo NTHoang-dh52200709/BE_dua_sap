@@ -36,6 +36,10 @@ services:
       - key: FRONTEND_ORIGIN
         sync: false
       # ----- Gửi email OTP và thông báo đơn hàng -----
+      # Render gói miễn phí chặn cổng SMTP, nên gửi mail qua API HTTPS của Brevo (BREVO_API_KEY).
+      # SMTP_FROM là địa chỉ người gửi đã xác minh trên Brevo, dạng: Dừa sáp Trà Vinh <email@gmail.com>
+      - key: BREVO_API_KEY
+        sync: false
       - key: SMTP_HOST
         value: smtp.gmail.com
       - key: SMTP_PORT

@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer'
 
+const brevoKey = process.env.BREVO_API_KEY?.trim() || ''
 const smtpConfigured = Boolean(process.env.SMTP_HOST)
 
 const transporter = smtpConfigured
@@ -10,10 +11,14 @@ const transporter = smtpConfigured
       auth: process.env.SMTP_USER
         ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS ?? '' }
         : undefined,
+      // Đặt thời gian chờ ngắn: nếu máy chủ chặn cổng SMTP thì báo lỗi sau vài giây thay vì treo 2 phút.
+      connectionTimeout: 10000,
+      greetingTimeout: 10000,
+      socketTimeout: 20000,
     })
   : null
 
-export const isMailConfigured = smtpConfigured
+export const isMailConfigured = Boolean(brevoKey) || smtpConfigured
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]
@@ -26,8 +31,38 @@ const layout = (body) =>
   `<h2 style="color:#0E5135;margin-bottom:4px">Dừa sáp Trà Vinh</h2>${body}` +
   `<p style="color:#5b675f;font-size:13px;margin-top:24px">Email này được gửi tự động, vui lòng không trả lời.</p></div>`
 
-// Gửi email. Khi chưa cấu hình SMTP (môi trường phát triển) thì in nội dung ra console backend.
+// Tách "Tên <email>" thành { name, email } cho API gửi mail.
+export const parseSender = (value) => {
+  const text = String(value || '').trim()
+  const match = text.match(/^"?([^"<]*?)"?\s*<([^>]+)>$/)
+  return match ? { name: match[1].trim() || undefined, email: match[2].trim() } : { email: text }
+}
+
+// Gửi qua API HTTPS của Brevo (cổng 443). Dùng khi hosting chặn các cổng SMTP, ví dụ Render gói miễn phí.
+async function sendViaBrevo({ to, subject, text, html }) {
+  const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': brevoKey, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({
+      sender: parseSender(process.env.SMTP_FROM || process.env.SMTP_USER),
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+      htmlContent: html,
+    }),
+    signal: AbortSignal.timeout(15000),
+  })
+  if (!response.ok) {
+    throw new Error(`Brevo trả về ${response.status}: ${(await response.text()).slice(0, 300)}`)
+  }
+}
+
+// Gửi email. Ưu tiên API Brevo nếu có BREVO_API_KEY, sau đó SMTP. Khi chưa cấu hình SMTP (môi trường phát triển) thì in nội dung ra console backend.
 export async function sendMail({ to, subject, text, html }) {
+  if (brevoKey) {
+    await sendViaBrevo({ to, subject, text, html })
+    return
+  }
   if (!transporter) {
     if (process.env.NODE_ENV === 'production') {
       throw new Error('SMTP chưa được cấu hình, không thể gửi email.')
