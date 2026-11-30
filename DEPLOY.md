@@ -58,6 +58,25 @@ Website và trang quản trị nằm trên Vercel và gọi API của backend n�
 - **Trang quản trị:** đặt `VITE_API_URL=https://dua-sap-api.onrender.com` và
   `VITE_SITE_URL=https://ten-web.vercel.app`.
 
+## 3b. Gửi email (vì Render chặn cổng SMTP)
+
+Render gói miễn phí chặn các cổng gửi mail (25, 465, 587), nên backend không gửi trực tiếp bằng Gmail được.
+Cách đang dùng: website trên Vercel gửi hộ qua hàm `api/send-mail.js` (Vercel không chặn cổng này).
+
+1. Tạo một khóa bí mật ngẫu nhiên (chạy trên máy, dán kết quả vào cả hai nơi bên dưới):
+
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+2. **Vercel của website** (Settings → Environment Variables), rồi **Redeploy**:
+   - `MAIL_RELAY_SECRET` = khóa bí mật vừa tạo
+   - `MAIL_SMTP_USER` = địa chỉ Gmail dùng để gửi
+   - `MAIL_SMTP_PASS` = mật khẩu ứng dụng Gmail (16 ký tự)
+   - `MAIL_FROM` = `Dừa sáp Trà Vinh <địa-chỉ-gmail>`
+3. **Render** (dịch vụ `dua-sap-api` → Environment):
+   - `MAIL_RELAY_URL` = `https://ten-web.vercel.app/api/send-mail`
+   - `MAIL_RELAY_SECRET` = **cùng** khóa bí mật ở bước 2
+
 ## 4. Lưu ý
 
 - Mật khẩu và khóa chỉ nằm trong biến môi trường của Render, không đưa vào Git.

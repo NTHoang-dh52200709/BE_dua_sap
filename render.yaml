@@ -38,6 +38,11 @@ services:
       # ----- Gửi email OTP và thông báo đơn hàng -----
       # Render gói miễn phí chặn cổng SMTP, nên gửi mail qua API HTTPS của Brevo (BREVO_API_KEY).
       # SMTP_FROM là địa chỉ người gửi đã xác minh trên Brevo, dạng: Dừa sáp Trà Vinh <email@gmail.com>
+      # Cách đang dùng: website trên Vercel gửi hộ mail (api/send-mail.js), vì Vercel không chặn cổng SMTP.
+      - key: MAIL_RELAY_URL
+        sync: false
+      - key: MAIL_RELAY_SECRET
+        sync: false
       - key: BREVO_API_KEY
         sync: false
       - key: SMTP_HOST

@@ -1,6 +1,8 @@
 import nodemailer from 'nodemailer'
 
 const brevoKey = process.env.BREVO_API_KEY?.trim() || ''
+const relayUrl = process.env.MAIL_RELAY_URL?.trim() || ''
+const relaySecret = process.env.MAIL_RELAY_SECRET?.trim() || ''
 const smtpConfigured = Boolean(process.env.SMTP_HOST)
 
 const transporter = smtpConfigured
@@ -18,7 +20,7 @@ const transporter = smtpConfigured
     })
   : null
 
-export const isMailConfigured = Boolean(brevoKey) || smtpConfigured
+export const isMailConfigured = Boolean(relayUrl) || Boolean(brevoKey) || smtpConfigured
 
 const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => (
   { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]
@@ -57,8 +59,26 @@ async function sendViaBrevo({ to, subject, text, html }) {
   }
 }
 
-// Gửi email. Ưu tiên API Brevo nếu có BREVO_API_KEY, sau đó SMTP. Khi chưa cấu hình SMTP (môi trường phát triển) thì in nội dung ra console backend.
+// Gửi qua hàm gửi hộ trên Vercel (api/send-mail.js của website). Dùng khi hosting chặn cổng SMTP.
+async function sendViaRelay({ to, subject, text, html }) {
+  const response = await fetch(relayUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${relaySecret}` },
+    body: JSON.stringify({ to, subject, text, html }),
+    signal: AbortSignal.timeout(20000),
+  })
+  if (!response.ok) {
+    throw new Error(`Relay trả về ${response.status}: ${(await response.text()).slice(0, 200)}`)
+  }
+}
+
+// Gửi email. Ưu tiên hàm gửi hộ (MAIL_RELAY_URL), rồi API Brevo (BREVO_API_KEY), sau đó SMTP. Khi chưa cấu hình SMTP (môi trường phát triển) thì in nội dung ra console backend.
 export async function sendMail({ to, subject, text, html }) {
+  if (relayUrl) {
+    if (!relaySecret) throw new Error('Thiếu MAIL_RELAY_SECRET.')
+    await sendViaRelay({ to, subject, text, html })
+    return
+  }
   if (brevoKey) {
     await sendViaBrevo({ to, subject, text, html })
     return
